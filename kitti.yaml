@@ -1,0 +1,24 @@
+# KITTI Dataset Configuration for YOLOv8
+# Update the paths according to your directory structure
+
+# Path to dataset root directory
+path: /rwthfs/rz/cluster/home/qt053100/KITTI/KITTI   # Update this to your actual dataset path
+
+# Relative paths to train and validation sets
+train: images/training  # Path to training images relative to 'path'
+val: images/validation      # Path to validation images relative to 'path'
+
+# Number of classes
+nc: 6
+
+# Class names (in order matching your label indices)
+names:
+  0: Car
+  1: Pedestrian
+  2: Van
+  3: Cyclist
+  4: Truck
+  5: Tram
+
+# Optional: You can also write it as a list
+# names: ['Car', 'Van', 'Truck', 'Pedestrian', 'Person_sitting', 'Cyclist', 'Tram', 'Misc']
