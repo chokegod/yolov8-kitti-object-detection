@@ -1,203 +1,129 @@
-# KITTI Object Detection with YOLOv8
+# YOLOv8 Object Detection on KITTI
 
-This project implements object detection on the KITTI Vision Benchmark Suite dataset using YOLOv8. The model is trained to detect 6 classes of objects commonly found in autonomous driving scenarios: Cars, Pedestrians, Vans, Cyclists, Trucks, and Trams.
+Fine-tuning **YOLOv8s** on the **KITTI 2D Object Detection** benchmark to detect six road-user classes — Car, Pedestrian, Van, Cyclist, Truck and Tram — for autonomous-driving perception.
 
-## Dataset
+<p align="center">
+  <img src="assets/berlin_predictions.png" width="800" alt="YOLOv8 predictions on a Berlin street scene"/>
+  <br><em>The trained model on an unseen street photo from Berlin (outside the KITTI domain).</em>
+</p>
 
-This project uses the **KITTI Vision Benchmark Suite** dataset, specifically the 2D Object Detection dataset.
+---
 
-### Dataset Information
-- **Source**: [KITTI Vision Benchmark Suite](http://www.cvlibs.net/datasets/kitti/)
-- **Dataset**: 2D Object Detection Benchmark
-- **Classes**: Car, Pedestrian, Van, Cyclist, Truck, Tram
+## 🏁 Results
 
-### Download Instructions
+Validation on a held-out **20 % split (1 497 images, 8 005 objects)** with the best checkpoint after 100 epochs:
 
-1. Visit the [KITTI 2D Object Detection](http://www.cvlibs.net/datasets/kitti/eval_object.php?obj_benchmark=2d) page
-2. Download the following files:
-   - **Left color images of object data set** (12 GB)
-   - **Training labels of object data set** (5 MB)
-3. Extract the downloaded files into your project directory with the following structure:
-   ```
-   project_root/
-   ├── data_object_image_2/
-   │   └── training/
-   │       └── image_2/
-   ├── data_object_label_2/
-   │   └── training/
-   │       └── label_2/
-   ```
+| Metric | Score |
+|---|---|
+| **mAP@50** | **0.944** |
+| **mAP@50-95** | **0.755** |
+| mAP@75 | 0.854 |
+| Precision | 0.930 |
+| Recall | 0.894 |
+| Inference speed | ~1 ms / image (NVIDIA H100, 1280 px) |
 
-### Citation
+### Per-class performance
 
+| Class | Images | Instances | Precision | Recall | mAP@50 | mAP@50-95 |
+|---|---:|---:|---:|---:|---:|---:|
+| Car | 1338 | 5889 | 0.943 | 0.944 | 0.977 | 0.848 |
+| Pedestrian | 359 | 916 | 0.924 | 0.748 | 0.868 | 0.526 |
+| Van | 427 | 570 | 0.937 | 0.935 | 0.966 | 0.825 |
+| Cyclist | 222 | 308 | 0.904 | 0.857 | 0.901 | 0.677 |
+| Truck | 220 | 227 | 0.976 | 0.925 | 0.978 | 0.871 |
+| Tram | 62 | 95 | 0.897 | 0.958 | 0.976 | 0.784 |
 
-@INPROCEEDINGS{Geiger2012CVPR,
-  author = {Andreas Geiger and Philip Lenz and Raquel Urtasun},
-  title = {Are we ready for Autonomous Driving? The KITTI Vision Benchmark Suite},
-  booktitle = {Conference on Computer Vision and Pattern Recognition (CVPR)},
-  year = {2012}
-}
+Pedestrians are the hardest class (small, often partly occluded), which shows up as lower recall and mAP@50-95.
 
+### Ground truth vs. predictions (validation batch)
 
-## Project Structure
+| Ground truth | Predictions |
+|---|---|
+| ![labels](runs/detect/kitti_yolov8s5/val_batch0_labels.jpg) | ![predictions](runs/detect/kitti_yolov8s5/val_batch0_pred.jpg) |
+
+### Training curves
+
+![training curves](runs/detect/kitti_yolov8s5/results.png)
+
+### Precision–recall curve and confusion matrix
+
+| PR curve | Normalised confusion matrix |
+|---|---|
+| ![PR curve](runs/detect/kitti_yolov8s5/BoxPR_curve.png) | ![confusion matrix](runs/detect/kitti_yolov8s5/confusion_matrix_normalized.png) |
+
+### Generalisation to new scenes
+
+<p align="center">
+  <img src="assets/street_predictions.png" width="500" alt="Predictions on a European street scene"/>
+</p>
+
+---
+
+## 🧠 Approach
+
+1. **Label parsing** — read all 7 481 KITTI label files (51 865 annotations) into a DataFrame.
+2. **Class filtering** — dropped `DontCare`, `Misc` and `Person_sitting`, leaving 39 375 boxes in 6 classes.
+3. **Format conversion** — converted KITTI pixel boxes `(left, top, right, bottom)` to normalised YOLO `(x_center, y_center, w, h)`.
+4. **Image-level split** — 80 / 20 train/validation split by image ID (5 984 / 1 497 images), so no image appears in both sets.
+5. **Training** — transfer learning from COCO-pretrained `yolov8s.pt`:
+
+| Setting | Value | Why |
+|---|---|---|
+| Image size | 1280 | KITTI images are wide (1242 × 375); small objects need resolution |
+| `rect=True` | rectangular batches | avoids wasting compute on padding for KITTI's aspect ratio |
+| Epochs | 100 | |
+| Batch | 8 | |
+| Optimizer | AdamW, lr0 = 0.01 | |
+| Augmentation | HSV, translation, scaling, horizontal flip, mosaic | |
+
+<p align="center">
+  <img src="assets/class_distribution.png" width="800" alt="Class distribution in train and validation sets"/>
+  <br><em>Class distribution — the dataset is dominated by cars.</em>
+</p>
+
+---
+
+## 📂 Repository structure
 
 ```
-project_root/
-├── Code.ipynb                     # Main training and evaluation notebook
-├── video_detection.ipynb          # Video inference notebook
-├── kitti.yaml                     # YOLO dataset configuration
-├── requirements.txt               # Python dependencies
-├── README.md                      # This file
-├── data_object_image_2/          # KITTI images (download separately)
-├── data_object_label_2/          # KITTI labels (download separately)
-├── images/                        # Processed images (auto-generated)
-│   ├── training/
-│   └── validation/
-├── labels/                        # Processed YOLO format labels (auto-generated)
-│   ├── training/
-│   └── validation/
-└── runs/                          # Training outputs (auto-generated)
-    └── detect/
+├── Code.ipynb              # Data preparation, training, evaluation
+├── video_detection.ipynb   # Inference on video files
+├── kitti.yaml              # YOLO dataset configuration
+├── requirements.txt
+├── assets/                 # README images
+└── runs/detect/
+    ├── kitti_yolov8s5/     # Final training run: curves, PR/F1 curves, confusion matrix, sample batches
+    └── val2/               # Validation run of the best checkpoint
 ```
 
-## Requirements
+## ⚙️ Getting started
 
-- Python 3.8+
-- CUDA-capable GPU (recommended for training)
-- 16GB+ RAM
-- ~50GB free disk space
-
-See `requirements.txt` for complete list of dependencies.
-
-## Installation
-
-1. Clone this repository:
-   ```bash
-   git clone <your-repo-url>
-   cd <project-directory>
-   ```
-
-2. Create a virtual environment (recommended):
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Download and extract the KITTI dataset (see Dataset section above)
-
-## Usage
-
-### 1. Data Preparation
-
-Run the first sections of `Code - Copy.ipynb` to:
-- Load and process KITTI labels
-- Convert to YOLO format
-- Split data into training/validation sets (80/20 split)
-- Create directory structure
-- Visualize annotations
-
-### 2. Create Dataset Configuration
-
-Create a `kitti.yaml` file in the project root:
-
-```yaml
-path: ./
-train: images/training
-val: images/validation
-
-names:
-  0: Car
-  1: Pedestrian
-  2: Van
-  3: Cyclist
-  4: Truck
-  5: Tram
+```bash
+git clone https://github.com/chokegod/yolov8-kitti-object-detection.git
+cd yolov8-kitti-object-detection
+python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
-### 3. Train the Model
+1. Download the **left colour images** (12 GB) and **training labels** (5 MB) from the [KITTI 2D object benchmark](http://www.cvlibs.net/datasets/kitti/eval_object.php?obj_benchmark=2d) and extract them to `data_object_image_2/` and `data_object_label_2/`.
+2. Set `path:` in `kitti.yaml` to your project directory.
+3. Run `Code.ipynb` top to bottom (a CUDA GPU is strongly recommended).
 
-The training notebook includes:
-- GPU/CUDA verification
-- YOLOv8s model loading
-- Training with optimized hyperparameters for KITTI
-- Validation metrics
-- Visualization of results
-
-
-### 4. Evaluate the Model
-
-The notebook includes evaluation cells that:
-- Load the best trained model
-- Run validation with visualizations
-- Display confusion matrix
-- Show precision-recall curves
-- Run inference on sample images
-
-### 5. Video Inference
-
-Use `video_detection - Copy.ipynb` to run detection on video files:
+Video inference:
 
 ```python
 from ultralytics import YOLO
-
-model = YOLO('runs/detect/kitti_yolov8s5/weights/best.pt')
-model.predict(source='video.mp4', save=True, conf=0.5)
+model = YOLO("runs/detect/kitti_yolov8s5/weights/best.pt")
+model.predict(source="video.mp4", save=True, conf=0.5)
 ```
 
-## Results
+> Model weights (`*.pt`) are not committed because of their size.
 
-After training, you'll find:
-- **Best model weights**: `runs/detect/kitti_yolov8s/weights/best.pt`
-- **Training curves**: `runs/detect/kitti_yolov8s/results.png`
-- **Validation predictions**: `runs/detect/val/val_batch*_pred.jpg`
-- **Confusion matrix**: `runs/detect/val/confusion_matrix.png`
-- **PR curves**: `runs/detect/val/PR_curve.png`
+## 🛠️ Tech stack
+Python · PyTorch · Ultralytics YOLOv8 · OpenCV · pandas · scikit-learn · RWTH HPC cluster (NVIDIA H100)
 
-## Key Features
+## 📚 References & licence
+- A. Geiger, P. Lenz, R. Urtasun — *Are we ready for Autonomous Driving? The KITTI Vision Benchmark Suite*, CVPR 2012
+- [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
 
-- **KITTI-optimized training**: Rectangular training mode for KITTI's unique aspect ratio
-- **Data augmentation**: HSV, translation, scaling, flipping, mosaic
-- **Comprehensive evaluation**: mAP metrics, confusion matrix, per-class performance
-- **Visualization tools**: Ground truth vs predictions, detection grid views
-- **Video inference**: Real-time object detection on video files
-
-## Model Performance
-
-Expected metrics on KITTI validation set:
-- **mAP50**: ~0.70-0.80
-- **mAP50-95**: ~0.45-0.55
-
-Performance varies by class:
-- Car: Highest accuracy (most common)
-- Pedestrian, Cyclist: Good accuracy
-- Truck, Van, Tram: Lower accuracy (less common)
-
-## Troubleshooting
-
-
-## License
-
-This project code is provided as-is for educational and research purposes.
-
-**KITTI Dataset License**: The KITTI dataset has its own license terms. Please refer to the [KITTI website](http://www.cvlibs.net/datasets/kitti/) for dataset usage terms and conditions.
-
-## Acknowledgments
-
-- KITTI Vision Benchmark Suite for providing the dataset
-- Ultralytics for the YOLOv8 implementation
-- PyTorch and OpenCV communities
-
-## References
-
-1. [KITTI Vision Benchmark Suite](http://www.cvlibs.net/datasets/kitti/)
-2. [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
-3. [YOLOv8 Documentation](https://docs.ultralytics.com/)
-
-## Contact
-
-For questions or issues, please open an issue in the repository.
+The KITTI dataset is subject to its own licence terms — see the [KITTI website](http://www.cvlibs.net/datasets/kitti/). Street photos used for the generalisation demo are from Pixabay.
